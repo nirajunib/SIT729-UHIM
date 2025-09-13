@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Parameters:
+  LabRoleARN:
+    Type: String
+    Description: ARN of the pre-existing LabRole in AWS Academy Learner Lab
+  S3BucketName:
+    Type: String
+    Description: S3 bucket name for sensor backups
+  UseSecretsManager:
+    Type: String
+    Description: "If 'true', the Lambda will retrieve Mongo credentials from AWS Secrets Manager"
+    Default: "true"
+
+Resources:
+  SensorTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Sensor Events Topic
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Anomaly Alerts Topic
+
+  SensorBackupBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName:
+        Ref: S3BucketName
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: index.handler
+      Runtime: nodejs18.x
+      CodeUri: aws-ingestion/ingest
+      Role:
+        Ref: LabRoleARN
+      Environment:
+        Variables:
+          SENSOR_TOPIC_ARN:
+            Ref: SensorTopic
+      Events:
+        CityAPI:
+          Type: Api
+          Properties:
+            Path: /ingest/{city}
+            Method: post
+    Metadata:
+      SamResourceId: IngestFunction
+
+  StorageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: index.handler
+      Runtime: nodejs18.x
+      CodeUri: aws-ingestion/storage
+      Timeout: 15
+      Role:
+        Ref: LabRoleARN
+      Environment:
+        Variables:
+          MONGODB_URI: "mongodb+srv://s224311193:geSCQhIe5J2e3epZ@uhim-data.hgvzdfo.mongodb.net/?retryWrites=true&w=majority"
+          MONGODB_DB: "uhi_sensors"
+          MONGODB_COLLECTION: "readings"
+          SECRETS_MANAGER_SECRET_ARN: ""
+      Events:
+        SensorTopicEvent:
+          Type: SNS
+          Properties:
+            Topic:
+              Ref: SensorTopic
+    Metadata:
+      SamResourceId: StorageFunction
+
+  AnomalyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: index.handler
+      Runtime: nodejs18.x
+      CodeUri: aws-ingestion/anomaly
+      Role:
+        Ref: LabRoleARN
+      Environment:
+        Variables:
+          ALERT_TOPIC_ARN:
+            Ref: AlertTopic
+      Events:
+        SensorTopicEvent:
+          Type: SNS
+          Properties:
+            Topic:
+              Ref: SensorTopic
+    Metadata:
+      SamResourceId: AnomalyFunction
+
+Outputs:
+  SensorAPI:
+    Description: City-based API Gateway endpoint for sensor ingestion
+    Value:
+      Fn::Sub: https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/ingest/{city}
+  BackupBucketName:
+    Description: S3 bucket for sensor backups
+    Value:
+      Ref: SensorBackupBucket
+  AlertTopicARN:
+    Description: SNS topic ARN for anomaly alerts
+    Value:
+      Ref: AlertTopic
+

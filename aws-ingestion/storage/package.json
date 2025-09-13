@@ -1,0 +1,15 @@
+{
+  "name": "uhi-storage",
+  "version": "1.0.0",
+  "description": "Storage Lambda for UHI project using MongoDB",
+  "main": "index.js",
+  "scripts": {
+    "test": "node -v"
+  },
+  "author": "Your Name",
+  "license": "MIT",
+  "dependencies": {
+    "mongodb": "^5.8.0",
+    "@aws-sdk/client-secrets-manager": "^3.400.0"
+  }
+}
